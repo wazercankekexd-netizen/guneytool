@@ -1,34 +1,177 @@
 name: Build APK and EXE
+
 on:
   push:
     branches: [ main ]
   workflow_dispatch:
+
 jobs:
   build-android:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+
+      - name: Setup JDK
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
-      - uses: gradle/actions/setup-gradle@v4
-      - run: mkdir -p android/app/src/main/assets && cp -r frontend/* android/app/src/main/assets/ 2>/dev/null || true
-      - run: cd android && if [ -f ./gradlew ]; then chmod +x ./gradlew && ./gradlew assembleDebug --no-daemon; else gradle assembleDebug --no-daemon; fi
-      - uses: actions/upload-artifact@v4
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Prepare Android project
+        run: |
+          mkdir -p android/app/src/main/assets android/app/src/main/java/com/guney/webview
+          cp -r frontend/* android/app/src/main/assets/ 2>/dev/null || true
+
+          if [ ! -f android/settings.gradle ] && [ ! -f android/settings.gradle.kts ]; then
+            cat <<'EOF' > android/settings.gradle
+          rootProject.name = 'WebViewApp'
+          include ':app'
+          EOF
+          fi
+
+          if [ ! -f android/build.gradle ] && [ ! -f android/build.gradle.kts ]; then
+            cat <<'EOF' > android/build.gradle
+          buildscript {
+            repositories {
+              google()
+              mavenCentral()
+            }
+            dependencies {
+              classpath 'com.android.tools.build:gradle:8.5.2'
+            }
+          }
+          allprojects {
+            repositories {
+              google()
+              mavenCentral()
+            }
+          }
+          EOF
+          fi
+
+          if [ ! -f android/app/build.gradle ] && [ ! -f android/app/build.gradle.kts ]; then
+            cat <<'EOF' > android/app/build.gradle
+          apply plugin: 'com.android.application'
+
+          android {
+            namespace 'com.guney.webview'
+            compileSdk 34
+
+            defaultConfig {
+              applicationId 'com.guney.webview'
+              minSdk 24
+              targetSdk 34
+              versionCode 1
+              versionName '1.0'
+            }
+
+            buildTypes {
+              release {
+                minifyEnabled false
+              }
+              debug {
+                minifyEnabled false
+              }
+            }
+          }
+
+          dependencies {
+            implementation 'androidx.appcompat:appcompat:1.7.0'
+          }
+          EOF
+          fi
+
+          if [ ! -f android/app/src/main/AndroidManifest.xml ]; then
+            cat <<'EOF' > android/app/src/main/AndroidManifest.xml
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+            <uses-permission android:name="android.permission.INTERNET" />
+            <application
+              android:label="GuneyTool"
+              android:usesCleartextTraffic="true"
+              android:theme="@style/Theme.AppCompat.Light.NoActionBar">
+              <activity
+                android:name=".MainActivity"
+                android:exported="true">
+                <intent-filter>
+                  <action android:name="android.intent.action.MAIN" />
+                  <category android:name="android.intent.category.LAUNCHER" />
+                </intent-filter>
+              </activity>
+            </application>
+          </manifest>
+          EOF
+          fi
+
+          if [ ! -f android/app/src/main/java/com/guney/webview/MainActivity.java ] && [ ! -f android/app/src/main/kotlin/com/guney/webview/MainActivity.kt ]; then
+            cat <<'EOF' > android/app/src/main/java/com/guney/webview/MainActivity.java
+          package com.guney.webview;
+
+          import android.os.Bundle;
+          import android.webkit.WebSettings;
+          import android.webkit.WebView;
+          import android.webkit.WebViewClient;
+          import androidx.appcompat.app.AppCompatActivity;
+
+          public class MainActivity extends AppCompatActivity {
+            @Override
+            protected void onCreate(Bundle savedInstanceState) {
+              super.onCreate(savedInstanceState);
+              WebView webView = new WebView(this);
+              WebSettings settings = webView.getSettings();
+              settings.setJavaScriptEnabled(true);
+              settings.setDomStorageEnabled(true);
+              webView.setWebViewClient(new WebViewClient());
+              webView.loadUrl("file:///android_asset/index.html");
+              setContentView(webView);
+            }
+          }
+          EOF
+          fi
+
+      - name: Build APK
+        run: |
+          cd android
+          if [ -f ./gradlew ]; then
+            chmod +x ./gradlew
+            ./gradlew assembleDebug --no-daemon --stacktrace
+          else
+            gradle assembleDebug --no-daemon --stacktrace
+          fi
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
         with:
           name: android-apk
           path: android/app/build/outputs/apk/**/*.apk
           if-no-files-found: warn
+
   build-desktop:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
         with:
           node-version: '20'
-      - run: cd desktop && if [ -f package.json ]; then npm ci || npm install; npm run build || npx electron-builder --win --x64; fi
-      - uses: actions/upload-artifact@v4
+
+      - name: Install and build EXE
+        shell: bash
+        run: |
+          cd desktop
+          if [ -f package.json ]; then
+            npm ci || npm install
+            npm run build || npx electron-builder --win --x64
+          fi
+
+      - name: Upload EXE
+        uses: actions/upload-artifact@v4
         with:
           name: windows-exe
           path: desktop/dist/**/*
