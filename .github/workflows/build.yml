@@ -22,7 +22,7 @@ jobs:
 
       - name: Rebuild clean Android WebView project
         run: |
-          set -e
+          set -euo pipefail
           rm -rf android
           mkdir -p android/app/src/main/assets \
                    android/app/src/main/java/com/guney/webview
@@ -94,6 +94,14 @@ jobs:
             }
           }
 
+          configurations.all {
+            resolutionStrategy {
+              force 'org.jetbrains.kotlin:kotlin-stdlib:1.8.22'
+              force 'org.jetbrains.kotlin:kotlin-stdlib-jdk7:1.8.22'
+              force 'org.jetbrains.kotlin:kotlin-stdlib-jdk8:1.8.22'
+            }
+          }
+
           dependencies {
             implementation 'androidx.appcompat:appcompat:1.7.0'
           }
@@ -154,19 +162,16 @@ jobs:
       - name: Build APK
         working-directory: android
         run: |
-          ./gradlew assembleDebug --no-daemon 2>&1 | tee build.log || {
-            echo "=== HATA OZETI ==="
-            grep -E "FAILURE:|What went wrong:|Caused by:|Execution failed|Could not|error:" build.log | head -n 30
-            exit 1
-          }
+          set -euo pipefail
+          ./gradlew assembleDebug --no-daemon --stacktrace
+          find app/build/outputs/apk -type f -name "*.apk" -print
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
-        if: always()
         with:
           name: android-apk
           path: android/app/build/outputs/apk/**/*.apk
-          if-no-files-found: ignore
+          if-no-files-found: error
 
   build-desktop:
     runs-on: windows-latest
