@@ -8,6 +8,9 @@ on:
 jobs:
   build-android:
     runs-on: ubuntu-latest
+    env:
+      ANDROID_HOME: /usr/local/lib/android/sdk
+      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
     steps:
       - uses: actions/checkout@v4
 
@@ -17,16 +20,16 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
-
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Prepare Android project
+      - name: Accept SDK licenses & prepare project
         run: |
+          yes | /usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager --sdk_root=/usr/local/lib/android/sdk --licenses 2>/dev/null || true
+
           mkdir -p android/app/src/main/assets android/app/src/main/java/com/guney/webview
           cp -r frontend/* android/app/src/main/assets/ 2>/dev/null || true
+          echo "sdk.dir=/usr/local/lib/android/sdk" > android/local.properties
 
           if [ ! -f android/settings.gradle ] && [ ! -f android/settings.gradle.kts ]; then
             cat <<'EOF' > android/settings.gradle
