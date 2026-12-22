@@ -31,15 +31,26 @@ jobs:
           cp -r frontend/* android/app/src/main/assets/ 2>/dev/null || true
           echo "sdk.dir=/usr/local/lib/android/sdk" > android/local.properties
 
-          if [ ! -f android/settings.gradle ] && [ ! -f android/settings.gradle.kts ]; then
-            cat <<'EOF' > android/settings.gradle
+          cat <<'EOF' > android/settings.gradle
+          pluginManagement {
+            repositories {
+              google()
+              mavenCentral()
+              gradlePluginPortal()
+            }
+          }
+          dependencyResolutionManagement {
+            repositoriesMode.set(RepositoriesMode.PREFER_SETTINGS)
+            repositories {
+              google()
+              mavenCentral()
+            }
+          }
           rootProject.name = 'WebViewApp'
           include ':app'
           EOF
-          fi
 
-          if [ ! -f android/build.gradle ] && [ ! -f android/build.gradle.kts ]; then
-            cat <<'EOF' > android/build.gradle
+          cat <<'EOF' > android/build.gradle
           buildscript {
             repositories {
               google()
@@ -49,17 +60,9 @@ jobs:
               classpath 'com.android.tools.build:gradle:8.5.2'
             }
           }
-          allprojects {
-            repositories {
-              google()
-              mavenCentral()
-            }
-          }
           EOF
-          fi
 
-          if [ ! -f android/app/build.gradle ] && [ ! -f android/app/build.gradle.kts ]; then
-            cat <<'EOF' > android/app/build.gradle
+          cat <<'EOF' > android/app/build.gradle
           apply plugin: 'com.android.application'
 
           android {
@@ -88,7 +91,6 @@ jobs:
             implementation 'androidx.appcompat:appcompat:1.7.0'
           }
           EOF
-          fi
 
           if [ ! -f android/app/src/main/AndroidManifest.xml ]; then
             cat <<'EOF' > android/app/src/main/AndroidManifest.xml
