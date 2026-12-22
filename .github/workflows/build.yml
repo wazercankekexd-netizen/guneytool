@@ -1,0 +1,34 @@
+name: Build APK and EXE
+on: [push]
+jobs:
+  build-android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup JDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+      - name: Build APK
+        run: cd android && chmod +x ./gradlew && ./gradlew assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app-debug-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+
+  build-desktop:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Install & Build EXE
+        run: |
+          cd desktop && npm install
+          npx electron-builder build --win --portable
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app-windows-exe
+          path: desktop/dist/*.exe
