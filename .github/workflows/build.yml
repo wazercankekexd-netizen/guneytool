@@ -1,34 +1,74 @@
+cat <<'EOF' > .github/workflows/build.yml
 name: Build APK and EXE
-on: [push]
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
 jobs:
   build-android:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
       - name: Setup JDK
         uses: actions/setup-java@v4
         with:
-          distribution: 'temurin'
+          distribution: temurin
           java-version: '17'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Sync frontend assets
+        run: |
+          mkdir -p android/app/src/main/assets
+          cp -r frontend/* android/app/src/main/assets/ 2>/dev/null || true
+
       - name: Build APK
-        run: cd android && chmod +x ./gradlew && ./gradlew assembleDebug
-      - uses: actions/upload-artifact@v4
+        run: |
+          cd android
+          if [ -f ./gradlew ]; then
+            chmod +x ./gradlew
+            ./gradlew assembleDebug --no-daemon
+          else
+            gradle assembleDebug --no-daemon
+          fi
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
         with:
-          name: app-debug-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: android-apk
+          path: android/app/build/outputs/apk/**/*.apk
+          if-no-files-found: warn
 
   build-desktop:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
         with:
-          node-version: 20
-      - name: Install & Build EXE
+          node-version: '20'
+
+      - name: Install and build EXE
         run: |
-          cd desktop && npm install
-          npx electron-builder build --win --portable
-      - uses: actions/upload-artifact@v4
+          cd desktop
+          if [ -f package.json ]; then
+            npm ci || npm install
+            npm run build || npx electron-builder --win --x64
+          fi
+
+      - name: Upload EXE
+        uses: actions/upload-artifact@v4
         with:
-          name: app-windows-exe
-          path: desktop/dist/*.exe
+          name: windows-exe
+          path: desktop/dist/**/*
+          if-no-files-found: warn
+EOF
+
+git add .github/workflows/build.yml
+git commit -m "Fix gradle wrapper and workflow build steps"
+git push -u origin main
